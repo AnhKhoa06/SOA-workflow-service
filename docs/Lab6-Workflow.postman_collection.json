@@ -1,0 +1,196 @@
+{
+  "info": {
+    "name": "Bài thực hành số 6 - SOA Sales Workflow",
+    "description": "Bộ API kiểm thử đầy đủ quy trình bán hàng SOA (Auth :3000, Product :3001, Order :3002, Report :3003, Workflow :3004).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3004" },
+    { "key": "token", "value": "" },
+    { "key": "orderId", "value": "1" },
+    { "key": "orderReportId", "value": "1" },
+    { "key": "productReportId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "0. Health Check 4 Services",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "0.1 Đăng nhập lấy JWT Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const data = pm.response.json();",
+              "if (data.access_token) pm.collectionVariables.set('token', data.access_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userName\": \"admin\",\n  \"password\": \"123456\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "Bước 1 - Lấy danh sách sản phẩm (GET /products)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/products"
+      }
+    },
+    {
+      "name": "Bước 2 - Tạo đơn hàng + Order Items + Trừ kho",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const data = pm.response.json();",
+              "if (data.order && data.order.id) pm.collectionVariables.set('orderId', data.order.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customerName\": \"Nguyễn Văn An\",\n  \"customerEmail\": \"nguyenvanan@gmail.com\",\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 1 },\n    { \"productId\": 2, \"quantity\": 2 }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/workflow/orders"
+      }
+    },
+    {
+      "name": "Bước 2b - Thêm mặt hàng vào đơn pending (POST /order_items)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": 2,\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/workflow/orders/{{orderId}}/items"
+      }
+    },
+    {
+      "name": "Bước 3 - Cập nhật trạng thái đơn hàng completed",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"completed\",\n  \"paymentMethod\": \"VNPay QR\",\n  \"shippingProvider\": \"Giao Hàng Nhanh (GHN)\",\n  \"shippingAddress\": \"170 An Dương Vương, TP. Quy Nhơn\"\n}"
+        },
+        "url": "{{baseUrl}}/workflow/orders/{{orderId}}/status"
+      }
+    },
+    {
+      "name": "Bước 4 - Tạo báo cáo đơn hàng & sản phẩm",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const data = pm.response.json();",
+              "if (data.orderReport && data.orderReport.id) pm.collectionVariables.set('orderReportId', data.orderReport.id);",
+              "if (data.productReports && data.productReports[0]) pm.collectionVariables.set('productReportId', data.productReports[0].id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/orders/{{orderId}}/reports"
+      }
+    },
+    {
+      "name": "Chạy trọn gói 1-Click (Full End-to-End Purchase)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customerName\": \"Trần Thị Bình\",\n  \"customerEmail\": \"binh@gmail.com\",\n  \"paymentMethod\": \"MoMo Wallet\",\n  \"shippingProvider\": \"Viettel Post\",\n  \"shippingAddress\": \"Quy Nhơn, Bình Định\",\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 1 },\n    { \"productId\": 2, \"quantity\": 2 }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/workflow/purchase"
+      }
+    },
+    {
+      "name": "Bước 5 - Tổng hợp thống kê bán hàng",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/reports/summary"
+      }
+    },
+    {
+      "name": "Bước 5 - Danh sách báo cáo đơn hàng",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/reports/orders"
+      }
+    },
+    {
+      "name": "Bước 5 - Chi tiết báo cáo đơn hàng",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/reports/orders/{{orderReportId}}"
+      }
+    },
+    {
+      "name": "Bước 5 - Danh sách báo cáo sản phẩm",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/reports/products"
+      }
+    },
+    {
+      "name": "Bước 5 - Chi tiết báo cáo sản phẩm",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/reports/products/{{productReportId}}"
+      }
+    },
+    {
+      "name": "Xem lịch sử thực thi quy trình (workflow_db)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/workflow/history"
+      }
+    }
+  ]
+}

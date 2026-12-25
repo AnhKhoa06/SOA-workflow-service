@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bài thực hành số 6 — Hệ thống Bán hàng SOA</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo">SOA</div>
+          <div>
+            <h1>Hệ thống Bán hàng SOA — Bài thực hành số 6</h1>
+            <span>Workflow Service (Cổng 3004) kết nối Auth · Product · Order · Report</span>
+          </div>
+        </div>
+
+        <div id="healthBar" class="health-bar"></div>
+
+        <div class="topbar-actions">
+          <a href="/api-docs" target="_blank" class="btn btn-outline btn-sm">
+            Swagger API Docs
+          </a>
+          <span id="userBadge" class="badge badge-primary hidden"></span>
+          <button id="logoutBtn" class="btn btn-outline btn-sm hidden" onclick="logout()">
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- MÀN HÌNH ĐĂNG NHẬP / ĐĂNG KÝ -->
+      <section id="authSection" class="auth-wrapper">
+        <div class="card">
+          <div class="card-header" style="margin-bottom: 10px">
+            <div>
+              <h2 class="card-title">Xác thực người dùng (Bài 2 · cổng 3000)</h2>
+              <p class="card-subtitle">
+                Mật khẩu sẽ tự động mã hóa Base64 trước khi gửi sang Auth Service để lấy JWT token.
+              </p>
+            </div>
+          </div>
+
+          <div class="auth-tabs">
+            <button id="tabLoginBtn" class="auth-tab active" onclick="switchAuthMode('login')">
+              Đăng nhập
+            </button>
+            <button id="tabRegisterBtn" class="auth-tab" onclick="switchAuthMode('register')">
+              Đăng ký mới
+            </button>
+          </div>
+
+          <form id="authForm" onsubmit="submitAuth(event)">
+            <div class="form-group">
+              <label for="authUserName">Tên đăng nhập (userName)</label>
+              <input
+                id="authUserName"
+                class="form-control"
+                placeholder="Ví dụ: admin"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="authPassword">Mật khẩu</label>
+              <input
+                id="authPassword"
+                type="password"
+                class="form-control"
+                placeholder="Nhập mật khẩu (tự động encode Base64)"
+                required
+              />
+            </div>
+            <button id="authSubmitBtn" type="submit" class="btn btn-primary" style="width: 100%">
+              Đăng nhập &amp; Lấy JWT Token
+            </button>
+          </form>
+
+          <p id="authHint" class="card-subtitle" style="margin-top: 12px">
+            Chưa có tài khoản? Chuyển sang tab <strong>Đăng ký mới</strong> để tạo nhanh user trong
+            <span class="mono">bai_thuc_hanh_2</span>.
+          </p>
+        </div>
+      </section>
+
+      <!-- GIAO DIỆN CHÍNH SAU KHI ĐĂNG NHẬP -->
+      <section id="appSection" class="hidden">
+        <nav class="nav-tabs">
+          <button class="nav-tab active" data-tab="shop" onclick="switchTab('shop')">
+            1. Mua hàng &amp; Quy trình
+          </button>
+          <button class="nav-tab" data-tab="orders" onclick="switchTab('orders')">
+            2. Quản lý Đơn hàng
+          </button>
+          <button class="nav-tab" data-tab="reports" onclick="switchTab('reports')">
+            3. Thống kê &amp; Báo cáo
+          </button>
+          <button class="nav-tab" data-tab="history" onclick="switchTab('history')">
+            4. Nhật ký Quy trình (MySQL)
+          </button>
+        </nav>
+
+        <!-- TAB 1: CỬA HÀNG & QUY TRÌNH MUA HÀNG -->
+        <div id="tab-shop" class="tab-panel">
+          <div class="stepper">
+            <div class="step-box done" id="stepBox1">
+              <div class="step-num">1</div>
+              <div>
+                <div class="step-title">Chọn sản phẩm</div>
+                <div class="step-desc mono">GET :3001/products</div>
+              </div>
+            </div>
+            <div class="step-box" id="stepBox2">
+              <div class="step-num">2</div>
+              <div>
+                <div class="step-title">Tạo đơn &amp; Trừ kho</div>
+                <div class="step-desc mono">POST /orders, /order_items · PUT /products</div>
+              </div>
+            </div>
+            <div class="step-box" id="stepBox3">
+              <div class="step-num">3</div>
+              <div>
+                <div class="step-title">Thanh toán &amp; Vận chuyển</div>
+                <div class="step-desc mono">PUT :3002/orders/:id (completed)</div>
+              </div>
+            </div>
+            <div class="step-box" id="stepBox4">
+              <div class="step-num">4</div>
+              <div>
+                <div class="step-title">Tạo báo cáo</div>
+                <div class="step-desc mono">POST :3003/reports/orders &amp; products</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="shop-grid">
+            <!-- Danh sách sản phẩm -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Danh sách sản phẩm</h2>
+                  <p class="card-subtitle">Dữ liệu lấy trực tiếp từ Product Service (cổng 3001)</p>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center">
+                  <input
+                    id="productSearch"
+                    class="form-control"
+                    style="width: 190px; padding: 6px 10px"
+                    placeholder="Tìm tên sản phẩm..."
+                    oninput="renderProducts()"
+                  />
+                  <button class="btn btn-outline btn-sm" onclick="openProductModal()">
+                    + Thêm SP
+                  </button>
+                  <button class="btn btn-outline btn-sm" onclick="loadProducts()">
+                    Tải lại
+                  </button>
+                </div>
+              </div>
+
+              <div id="productGrid" class="product-grid">
+                <div class="empty-state">Đang tải danh sách sản phẩm...</div>
+              </div>
+            </div>
+
+            <!-- Giỏ hàng & Đặt hàng -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Giỏ hàng &amp; Thực thi Quy trình</h2>
+                  <p class="card-subtitle">
+                    Chọn 1 hoặc nhiều sản phẩm để kiểm thử cả <span class="mono">/orders</span> và
+                    <span class="mono">/order_items</span>
+                  </p>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="clearCart()">Xóa giỏ</button>
+              </div>
+
+              <div id="cartItems">
+                <div class="empty-state">Chưa có sản phẩm nào trong giỏ hàng.</div>
+              </div>
+
+              <div class="cart-total-box">
+                <div>
+                  <div style="font-size: 12px; color: #1e40af; font-weight: 600">
+                    Tổng giá trị đơn hàng
+                  </div>
+                  <div id="cartEstimateNote" style="font-size: 11px; color: #475569">
+                    Dự kiến lợi nhuận (30%): 0 đ
+                  </div>
+                </div>
+                <div id="cartTotal" class="cart-total-value">0 đ</div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="customerName">Tên khách hàng *</label>
+                  <input
+                    id="customerName"
+                    class="form-control"
+                    value="Nguyễn Văn An"
+                    placeholder="Nhập tên khách hàng"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="customerEmail">Email khách hàng *</label>
+                  <input
+                    id="customerEmail"
+                    type="email"
+                    class="form-control"
+                    value="nguyenvanan@gmail.com"
+                    placeholder="email@example.com"
+                  />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="paymentMethod">Thanh toán (Bên thứ 3)</label>
+                  <select id="paymentMethod" class="form-control">
+                    <option value="VNPay QR">VNPay QR</option>
+                    <option value="MoMo Wallet">Ví MoMo</option>
+                    <option value="Chuyển khoản ngân hàng">Chuyển khoản ngân hàng</option>
+                    <option value="Thanh toán khi nhận hàng (COD)">COD</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="shippingProvider">Vận chuyển (Bên thứ 3)</label>
+                  <select id="shippingProvider" class="form-control">
+                    <option value="Giao Hàng Nhanh (GHN)">Giao Hàng Nhanh (GHN)</option>
+                    <option value="Giao Hàng Tiết Kiệm (GHTK)">GHTK</option>
+                    <option value="Viettel Post">Viettel Post</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="shippingAddress">Địa chỉ giao hàng</label>
+                <input
+                  id="shippingAddress"
+                  class="form-control"
+                  value="170 An Dương Vương, TP. Quy Nhơn"
+                />
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px">
+                <button
+                  id="btnStepOrder"
+                  class="btn btn-primary"
+                  onclick="checkoutStepByStep()"
+                >
+                  Bước 2: Tạo đơn (Pending)
+                </button>
+                <button
+                  id="btnFullWorkflow"
+                  class="btn btn-purple"
+                  onclick="checkoutFullWorkflow()"
+                >
+                  Chạy trọn gói 4 bước
+                </button>
+              </div>
+
+              <!-- Khu vực thao tác tiếp cho đơn vừa tạo ở chế độ từng bước -->
+              <div id="activeOrderPanel" class="hidden" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border)"></div>
+            </div>
+          </div>
+
+          <!-- Nhật ký API trực tiếp của thao tác vừa chạy -->
+          <div class="card" style="margin-top: 20px">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Nhật ký luồng gọi API giữa các dịch vụ (Live SOA Trace)</h2>
+                <p class="card-subtitle">
+                  Hiển thị chính xác từng lời gọi HTTP mà Workflow Service gửi sang Product, Order, Report Service
+                </p>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="clearTrace()">Xóa log</button>
+            </div>
+            <div id="liveTrace" class="trace-list">
+              <div class="empty-state">
+                Thực hiện đặt hàng hoặc cập nhật trạng thái để xem chuỗi lời gọi API tại đây.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: QUẢN LÝ ĐƠN HÀNG -->
+        <div id="tab-orders" class="tab-panel hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Danh sách Đơn hàng (Order Service :3002)</h2>
+                <p class="card-subtitle">
+                  Hỗ trợ thêm sản phẩm vào đơn pending, hoàn tất thanh toán/vận chuyển, hủy đơn hoàn kho và tạo báo cáo
+                </p>
+              </div>
+              <div class="filter-bar">
+                <select id="orderStatusFilter" class="form-control" style="width: 170px; padding: 6px 10px" onchange="renderOrders()">
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="pending">Đang chờ (pending)</option>
+                  <option value="completed">Hoàn thành (completed)</option>
+                  <option value="cancelled">Đã hủy (cancelled)</option>
+                </select>
+                <button class="btn btn-outline btn-sm" onclick="loadOrders()">Tải lại</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mã đơn</th>
+                    <th>Khách hàng</th>
+                    <th>Mặt hàng trong đơn</th>
+                    <th>Tổng tiền</th>
+                    <th>Trạng thái</th>
+                    <th>Báo cáo</th>
+                    <th>Thao tác quy trình</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody">
+                  <tr>
+                    <td colspan="7" class="empty-state">Đang tải danh sách đơn hàng...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: THỐNG KÊ & BÁO CÁO -->
+        <div id="tab-reports" class="tab-panel hidden">
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div class="card" style="margin-bottom: 18px">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Hiệu suất bán hàng theo Sản phẩm</h2>
+                <p class="card-subtitle">
+                  Biểu đồ tỷ trọng Chi phí nhập (vàng) &amp; Lợi nhuận (xanh) trên tổng Doanh thu của từng sản phẩm
+                </p>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="loadReports()">Làm mới thống kê</button>
+            </div>
+            <div id="topProductsChart"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Báo cáo theo Đơn hàng</h2>
+                  <p class="card-subtitle mono">GET :3003/reports/orders</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Đơn #</th>
+                      <th>Khách hàng</th>
+                      <th>Doanh thu</th>
+                      <th>Chi phí</th>
+                      <th>Lợi nhuận</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="orderReportsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Báo cáo theo Sản phẩm</h2>
+                  <p class="card-subtitle mono">GET :3003/reports/products</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Sản phẩm</th>
+                      <th>Đã bán</th>
+                      <th>Tồn kho</th>
+                      <th>Doanh thu</th>
+                      <th>Lợi nhuận</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="productReportsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: NHẬT KÝ QUY TRÌNH (MYSQL) -->
+        <div id="tab-history" class="tab-panel hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Lịch sử thực thi Quy trình (MySQL · workflow_db)</h2>
+                <p class="card-subtitle">
+                  Lưu vết toàn bộ các giao dịch đã thực thi trong bảng <span class="mono">workflow_executions</span>
+                </p>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="loadHistory()">Tải lại</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Đơn #</th>
+                    <th>Báo cáo #</th>
+                    <th>Khách hàng</th>
+                    <th>Tổng tiền</th>
+                    <th>Thanh toán / Giao hàng</th>
+                    <th>Trạng thái</th>
+                    <th>Thời gian</th>
+                    <th>API Trace</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL DÙNG CHUNG -->
+    <div id="modalBackdrop" class="modal-backdrop hidden" onclick="closeModalOnBackdrop(event)">
+      <div class="modal">
+        <div class="card-header">
+          <h3 id="modalTitle" class="card-title"></h3>
+          <button class="btn btn-outline btn-sm" onclick="closeModal()">Đóng</button>
+        </div>
+        <div id="modalBody"></div>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
