@@ -135,3 +135,39 @@ cd c:\Users\anhkh\NestProjects\workflow-service; npm run start:dev
 | `GET /workflow/history` (dữ liệu lưu trong `workflow_db.workflow_executions`) | `200` |
 | Unit test (`npm test`) & Lint (`npm run lint`) | `4/4 passed`, `0 errors` |
 
+### Hình ảnh minh chứng kiểm thử
+
+#### 1. Đăng nhập xác thực JWT & trạng thái hoạt động của 4 dịch vụ (3000–3003)
+![Đăng nhập và trạng thái 4 dịch vụ](docs/01-login-health.png)
+
+#### 2. Bước 1 — Chọn sản phẩm từ Product Service và tính toán giỏ hàng
+![Chọn sản phẩm và giỏ hàng](docs/02-chon-san-pham-gio-hang.png)
+
+#### 3. Bước 2, 3, 4 — Tạo đơn hàng, thêm `order_items`, trừ tồn kho và Live SOA Trace
+![Tạo đơn hàng và Live SOA Trace](docs/03-tao-don-va-trace.png)
+
+#### 4. Quản lý danh sách đơn hàng theo trạng thái (`pending`, `completed`, `cancelled`)
+![Quản lý đơn hàng](docs/04-quan-ly-don-hang.png)
+
+#### 5. Bước 5 — Thống kê KPI bán hàng & biểu đồ doanh thu, chi phí, lợi nhuận theo sản phẩm
+![Thống kê KPI và biểu đồ bán hàng](docs/05-thong-ke-bao-cao.png)
+
+#### 6. Bước 5 — Bảng báo cáo theo đơn hàng (`GET /reports/orders`) và theo sản phẩm (`GET /reports/products`)
+![Bảng báo cáo đơn hàng và sản phẩm](docs/05-thong-ke-bao-cao-02.png)
+
+#### 7. Xem chi tiết báo cáo đơn hàng (`GET /reports/orders/:id`)
+![Chi tiết báo cáo đơn hàng](docs/06-chi-tiet-bao-cao.png)
+
+#### 8. Kiểm thử RESTful API qua Swagger UI (`http://localhost:3004/api-docs`)
+![Swagger API Docs](docs/07-swagger-api.png)
+
+#### 9. Kiểm tra dữ liệu nhật ký quy trình trong MySQL Workbench (`workflow_db.workflow_executions`)
+![Bảng workflow_executions trong MySQL - phần 1](docs/08-mysql-workflow-db-01.png)
+
+![Bảng workflow_executions trong MySQL - phần 2](docs/08-mysql-workflow-db-02.png)
+
+## 8. Kết luận
+
+Đã hoàn thiện dịch vụ kết nối quy trình bán hàng `workflow-service` (cổng `3004`, cơ sở dữ liệu riêng `workflow_db`) kết hợp giao diện Client Web thân thiện và tài liệu Swagger UI. Hệ thống liên kết trọn vẹn quy trình mua hàng, cập nhật tồn kho, hoàn tất thanh toán/vận chuyển và lập báo cáo thống kê giữa các dịch vụ Auth (`3000`), Product (`3001`), Order (`3002`), Report (`3003`) hoàn toàn thông qua API HTTP, đảm bảo đúng nguyên tắc của kiến trúc SOA.
+
+
